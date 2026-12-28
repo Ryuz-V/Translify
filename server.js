@@ -207,9 +207,13 @@ app.get('/api/health', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
-    console.log(`🚀 Server running on http://localhost:${PORT}`);
-    console.log(`🌐 LibreTranslate URL: ${LIBRETRANSLATE_URL}`);
-    console.log(`📁 Static files served from: ${__dirname}`);
-    console.log(`📍 Current working directory: ${process.cwd()}`);
-});
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`🚀 Server running on http://localhost:${PORT}`);
+        console.log(`🌐 LibreTranslate URL: ${LIBRETRANSLATE_URL}`);
+        console.log(`📁 Static files served from: ${__dirname}`);
+        console.log(`📍 Current working directory: ${process.cwd()}`);
+    });
+}
+
+module.exports = app;
