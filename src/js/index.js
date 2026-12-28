@@ -71,8 +71,9 @@ class Translator {
         this.baseUrl = '/api';
         this.inputText = document.getElementById('input-text');
         this.outputText = document.getElementById('output-text');
+        this.outputSkeleton = document.getElementById('outputSkeleton');
         this.swapButton = document.getElementById('swapBtn');
-        this.translationStatus = document.getElementById('translationStatus');
+        this.isLoadingOutput = false;
 
         this.listenInputBtn = document.getElementById('listenInputBtn');
         this.listenOutputBtn = document.getElementById('listenOutputBtn');
@@ -386,21 +387,37 @@ class Translator {
         }, this.debounceDelay);
     }
 
-    // Fungsi untuk menampilkan status terjemahan (Updated for new UI)
+    // Fungsi untuk menampilkan skeleton screen di area output
     showTranslationStatus = () => {
-        if (this.translationStatus) {
-            this.translationStatus.classList.remove('hidden');
-            // Check if using new progress bar style (has child elements) or old style
-            if (!this.translationStatus.firstElementChild) {
-                this.translationStatus.innerHTML = '<div class="text-center text-sm text-gray-400 py-2"><i class="fas fa-spinner fa-spin mr-2"></i>Menerjemahkan...</div>';
-            }
+        this.isLoadingOutput = true;
+        if (this.outputSkeleton) {
+            const textLen = this.inputText ? this.inputText.value.trim().length : 0;
+            const widths = textLen <= 25
+                ? ['45%']
+                : textLen <= 80
+                    ? ['85%', '55%']
+                    : ['90%', '95%', '78%', '48%'];
+
+            this.outputSkeleton.innerHTML = widths
+                .map(w => `<div class="skeleton-line" style="width: ${w};"></div>`)
+                .join('');
+            this.outputSkeleton.classList.remove('hidden');
+            this.outputSkeleton.classList.add('flex');
+        }
+        if (this.outputText) {
+            this.outputText.classList.add('hidden');
         }
     }
 
-    // Fungsi untuk menyembunyikan status terjemahan
+    // Fungsi untuk menyembunyikan skeleton screen dan menampilkan hasil terjemahan
     hideTranslationStatus = () => {
-        if (this.translationStatus) {
-            this.translationStatus.classList.add('hidden');
+        this.isLoadingOutput = false;
+        if (this.outputSkeleton) {
+            this.outputSkeleton.classList.add('hidden');
+            this.outputSkeleton.classList.remove('flex');
+        }
+        if (this.outputText) {
+            this.outputText.classList.remove('hidden');
         }
     }
 
@@ -474,11 +491,6 @@ class Translator {
             // Sembunyikan status
             this.hideTranslationStatus();
             this.toggleListenButtons();
-
-            // Tampilkan notifikasi sukses
-            setTimeout(() => {
-                this.showNotification('Terjemahan berhasil', 'success');
-            }, 300);
 
         } catch (error) {
             console.error('Translation error:', error);
@@ -880,7 +892,7 @@ class Translator {
             else this.copyInputBtn.classList.add('hidden');
         }
 
-        const hasOutputText = this.outputText && this.outputText.value.trim().length > 0;
+        const hasOutputText = !this.isLoadingOutput && this.outputText && this.outputText.value.trim().length > 0;
         if (this.listenOutputBtn) {
             if (hasOutputText) this.listenOutputBtn.classList.remove('hidden');
             else this.listenOutputBtn.classList.add('hidden');
