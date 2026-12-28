@@ -4,7 +4,7 @@ note.txt
 .env
 node_modules/
 .env
-output.css
+dist/
 *.log
 .DS_Store
 .txt
