@@ -87,6 +87,24 @@ app.get('/', (req, res) => {
 
 // Konfigurasi LibreTranslate
 const LIBRETRANSLATE_URL = process.env.LIBRETRANSLATE_URL || 'http://localhost:5000';
+const shouldTryLibreTranslate = () => Boolean(process.env.LIBRETRANSLATE_URL || !process.env.VERCEL);
+
+const mapLangForMyMemory = (code) => (code === 'zh' ? 'zh-CN' : code);
+
+async function translateWithFallback(text, sourceLang, targetLang) {
+    const src = mapLangForMyMemory(sourceLang);
+    const tgt = mapLangForMyMemory(targetLang);
+    const response = await axios.get('https://api.mymemory.translated.net/get', {
+        params: { q: text, langpair: `${src}|${tgt}` },
+        timeout: 8000
+    });
+
+    const translatedText = response.data?.responseData?.translatedText;
+    if (!translatedText) {
+        throw new Error('Fallback translation service returned empty result');
+    }
+    return { translatedText, fallback: true };
+}
 
 // Endpoint untuk translate
 app.post('/api/translate', async (req, res) => {
@@ -97,16 +115,25 @@ app.post('/api/translate', async (req, res) => {
             return res.status(400).json({ error: 'Text is required' });
         }
 
-        const response = await axios.post(`${LIBRETRANSLATE_URL}/translate`, {
-            q: text,
-            source: source_lang,
-            target: target_lang,
-            format: 'text',
-            alternatives: 3,
-            api_key: process.env.LIBRETRANSLATE_API_KEY || ''
-        });
+        if (shouldTryLibreTranslate()) {
+            try {
+                const response = await axios.post(`${LIBRETRANSLATE_URL}/translate`, {
+                    q: text,
+                    source: source_lang,
+                    target: target_lang,
+                    format: 'text',
+                    alternatives: 3,
+                    api_key: process.env.LIBRETRANSLATE_API_KEY || ''
+                }, { timeout: 5000 });
 
-        res.json(response.data);
+                return res.json(response.data);
+            } catch (ltError) {
+                console.warn('LibreTranslate unavailable, using fallback:', ltError.message);
+            }
+        }
+
+        const fallbackResult = await translateWithFallback(text, source_lang, target_lang);
+        res.json(fallbackResult);
     } catch (error) {
         console.error('Translation error:', error.message);
         res.status(500).json({
@@ -118,25 +145,28 @@ app.post('/api/translate', async (req, res) => {
 
 // Endpoint untuk mendapatkan bahasa yang tersedia
 app.get('/api/languages', async (req, res) => {
-    try {
-        const response = await axios.get(`${LIBRETRANSLATE_URL}/languages`);
-        res.json(response.data);
-    } catch (error) {
-        console.error('Languages error:', error.message);
-        // Fallback languages jika server LibreTranslate tidak tersedia
-        res.json([
-            { code: 'id', name: 'Indonesia' },
-            { code: 'en', name: 'English' },
-            { code: 'es', name: 'Spanish' },
-            { code: 'fr', name: 'French' },
-            { code: 'de', name: 'German' },
-            { code: 'ja', name: 'Japanese' },
-            { code: 'ko', name: 'Korean' },
-            { code: 'zh', name: 'Chinese' },
-            { code: 'ar', name: 'Arabic' },
-            { code: 'ru', name: 'Russian' }
-        ]);
+    if (shouldTryLibreTranslate()) {
+        try {
+            const response = await axios.get(`${LIBRETRANSLATE_URL}/languages`, { timeout: 2500 });
+            return res.json(response.data);
+        } catch (error) {
+            console.error('Languages error:', error.message);
+        }
     }
+
+    // Fallback languages jika server LibreTranslate tidak tersedia
+    res.json([
+        { code: 'id', name: 'Indonesia' },
+        { code: 'en', name: 'English' },
+        { code: 'es', name: 'Spanish' },
+        { code: 'fr', name: 'French' },
+        { code: 'de', name: 'German' },
+        { code: 'ja', name: 'Japanese' },
+        { code: 'ko', name: 'Korean' },
+        { code: 'zh', name: 'Chinese' },
+        { code: 'ar', name: 'Arabic' },
+        { code: 'ru', name: 'Russian' }
+    ]);
 });
 
 const multer = require('multer');
@@ -199,11 +229,14 @@ app.post('/api/translate-file', upload.single('file'), async (req, res) => {
 
 // Endpoint health check
 app.get('/api/health', async (req, res) => {
+    if (!shouldTryLibreTranslate()) {
+        return res.json({ status: 'ok', libreTranslate: 'disconnected', fallbackAvailable: true });
+    }
     try {
-        await axios.get(`${LIBRETRANSLATE_URL}/frontend/settings`);
-        res.json({ status: 'ok', libreTranslate: 'connected' });
+        await axios.get(`${LIBRETRANSLATE_URL}/frontend/settings`, { timeout: 2500 });
+        res.json({ status: 'ok', libreTranslate: 'connected', fallbackAvailable: true });
     } catch (error) {
-        res.json({ status: 'ok', libreTranslate: 'disconnected' });
+        res.json({ status: 'ok', libreTranslate: 'disconnected', fallbackAvailable: true });
     }
 });
 

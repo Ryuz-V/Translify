@@ -263,8 +263,12 @@ class Translator {
             const data = await response.json();
 
             if (data.libreTranslate === 'disconnected') {
-                console.warn('LibreTranslate server is not connected. Using fallback mode.');
-                this.showNotification('LibreTranslate server tidak terhubung. Beberapa fitur mungkin terbatas.', 'warning');
+                if (data.fallbackAvailable) {
+                    console.info('LibreTranslate server is not connected. Using fallback translation mode.');
+                } else {
+                    console.warn('LibreTranslate server is not connected. Using fallback mode.');
+                    this.showNotification('LibreTranslate server tidak terhubung. Beberapa fitur mungkin terbatas.', 'warning');
+                }
             } else {
                 console.log('LibreTranslate server connected');
             }
